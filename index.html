@@ -227,7 +227,9 @@ b.blue{color:var(--blue)!important} b.red{color:var(--redc)!important}
 .scrim{position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .25s}
 .scrim.open{opacity:1;pointer-events:auto}
 .sheet{position:fixed;left:8px;right:8px;bottom:calc(var(--sab) + 8px);z-index:26;max-width:584px;margin:0 auto;background:rgba(28,28,30,.78);-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 20px 50px rgba(0,0,0,.5);color:#fff;border-radius:30px;padding:8px 16px 18px;transform:translateY(calc(100% + 40px));transition:transform .35s cubic-bezier(.2,.9,.25,1.05);max-height:82vh;overflow-y:auto}
-.sheet.open{transform:none}
+.sheet:not(.open){visibility:hidden;transition:transform .35s cubic-bezier(.2,.9,.25,1.05),visibility 0s .36s}
+.sheet.open{transform:none;visibility:visible}
+#app.full{overflow:visible}
 .sheet .grab{width:36px;height:5px;border-radius:3px;background:rgba(255,255,255,.3);margin:0 auto 10px}
 .sheet h3{margin:4px 0 12px;font-size:17px;font-weight:600;text-align:center}
 .tcards{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
@@ -322,6 +324,10 @@ button:active{transform:scale(.88)}
 .exic svg{width:40px;height:40px}.exbox h2{margin:0 0 8px;font-size:24px}.exbox p{margin:0 0 26px;color:rgba(255,255,255,.65);font-size:15px;line-height:1.45}
 #exOpen{background:#0a84ff;color:#fff;font-weight:600;font-size:16px;border-radius:14px;padding:14px 26px}
 .exitrow{margin:22px 0 0}.exitrow .row{color:var(--redc);justify-content:center;font-weight:600}
+
+.stp{display:flex;align-items:center;gap:14px;margin-top:10px}
+.stp button{width:46px;height:36px;border-radius:12px;background:var(--fill);color:var(--blue);font-size:22px;font-weight:600}
+.stp span{min-width:70px;text-align:center;font-variant-numeric:tabular-nums;color:var(--txt);font-weight:500}
 </style>
 </head>
 <body>
@@ -457,7 +463,7 @@ button:active{transform:scale(.88)}
       <div class="row"><span class="sic" style="background:#30d158"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s6.5-5.7 6.5-11a6.5 6.5 0 0 0-13 0c0 5.3 6.5 11 6.5 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span><div class="lbl"><b>Location</b><small>To print the address on photos</small></div><button class="perm" data-sp="geolocation">Allow</button></div>
       <div class="row hidden" id="suStoreRow"><span class="sic" style="background:#5e5ce6"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M4 7.5L12 4l8 3.5v9L12 20l-8-3.5z"/></svg></span><div class="lbl"><b>Storage</b><small>To save photos to your Gallery</small></div><button class="perm" data-sp="storage">Allow</button></div>
     </div>
-    <p class="hint">Only the camera is required. You can change these later in Settings › Permissions.</p></div>
+    <p class="hint">Only the camera is required. You can change these later in Settings › Permissions.</p><p class="hint" id="suIosHint"></p></div>
     <button class="pbtn" id="suAll" style="background:var(--fill);color:var(--blue)">Allow all</button>
     <button class="pbtn" id="suNext3" disabled>Continue</button>
     <button class="tbtn" id="suBack3">Back</button>
@@ -511,7 +517,7 @@ const ICON={
 
 /* ---------- settings ---------- */
 const LS='tscam.settings.v1';
-const DEF={autoSave:true,saveTo:'auto',keepGallery:true,prefix:'IMG',
+const DEF={fitAuto:true,fitTop:0,fitBottom:0,autoSave:true,saveTo:'auto',keepGallery:true,prefix:'IMG',
  quality:'high',res:'fhd',aspect:'full',camBack:'',camFront:'',grid:false,mirror:true,sound:true,vibrate:true,timer:0,screenFlash:true,
  vquality:'720',audio:true,
  dual:false,dualLayout:'pip',pipCorner:'tr',pipSize:'m',
@@ -521,6 +527,8 @@ const DEF={autoSave:true,saveTo:'auto',keepGallery:true,prefix:'IMG',
 let S=Object.assign({},DEF);
 try{Object.assign(S,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
 if(!S.v3){S.aspect='full';S.v3=true}
+const iosWeb=isIOS&&!window.AndroidBridge;
+if(!S.v4){if(iosWeb){S.autoSave=false;S.saveTo='auto'}S.v4=true}
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 
 /* ---------- state ---------- */
@@ -756,9 +764,13 @@ function updInd(){
 function aspectRatio(){const st=$('#stage');return {'3:4':3/4,'9:16':9/16,'1:1':1,'full':st.clientWidth/Math.max(1,st.clientHeight)}[S.aspect]||.75}
 function layout(){
   const app=$('#app');app.classList.toggle('full',S.aspect==='full');
-  const st=$('#stage'),W=st.clientWidth,H=st.clientHeight;if(!W||!H)return;
+  const st=$('#stage'),full=S.aspect==='full';
+  let gap=0;if(full&&S.fitAuto&&standalone){const long=Math.max(screen.width,screen.height),short=Math.min(screen.width,screen.height);const sh=innerHeight>=innerWidth?long:short;gap=Math.max(0,Math.min(120,Math.round(sh-innerHeight)))}
+  const ft=full?(S.fitTop||0):0,fb=full?(S.fitBottom||0)+gap:0;
+  st.style.top=ft?-ft+'px':'';st.style.bottom=fb?-fb+'px':'';
+  const W=st.clientWidth,H=st.clientHeight;if(!W||!H)return;
   if(S.aspect==='full'){const tb=$('.topbar').getBoundingClientRect(),dk=$('.dock').getBoundingClientRect();
-    const t=Math.max(0,tb.bottom),b=Math.max(0,H-dk.top);insT=t/H;insB=b/H;
+    const t=Math.max(0,tb.bottom+ft),b=Math.max(0,H-(dk.top+ft));insT=t/H;insB=b/H;
     app.style.setProperty('--inst',t+'px');app.style.setProperty('--insb',b+'px')}else{insT=insB=0}
   const r=aspectRatio();let w=W,h=W/r;if(h>H){h=H;w=H*r}
   vf.style.width=Math.round(w)+'px';vf.style.height=Math.round(h)+'px';
@@ -1033,8 +1045,8 @@ function outputCanvas(c,gesture,kind){
   const q=QUAL[S.quality]||.92;const name=fname('jpg',kind);const thumb=makeThumb(c,c.width,c.height);
   setThumb(thumb);
   const done=blob=>{
-    if(S.keepGallery)dbAdd({blob,type:'image',name,thumb,created:Date.now(),w:c.width,h:c.height});
-    if(S.autoSave)saveBlob(blob,name);else toast(kind==='collage'?'Collage ready':'Photo captured','Save',()=>saveBlob(blob,name));
+    if(S.keepGallery||(!AB&&(iosWeb||resolveSave()==='app')))dbAdd({blob,type:'image',name,thumb,created:Date.now(),w:c.width,h:c.height});
+    if(S.autoSave)saveBlob(blob,name);else if(iosWeb)toast(kind==='collage'?'Collage added to Gallery':'Added to Gallery');else toast(kind==='collage'?'Collage ready':'Photo captured','Save',()=>saveBlob(blob,name));
   };
   if(gesture){done(dataURLtoBlob(c.toDataURL('image/jpeg',q)))}
   else c.toBlob(b=>done(b||dataURLtoBlob(c.toDataURL('image/jpeg',q))),'image/jpeg',q);
@@ -1102,9 +1114,9 @@ function finishRec(){
   stopStream(audioStream);audioStream=null;updInd();applyTorch();recUI();
   if(!blob.size){toast('Recording failed — try again');return}
   setThumb(thumb);
-  if(S.keepGallery)dbAdd({blob,type:'video',name,thumb,created:Date.now()});
+  if(S.keepGallery||(!AB&&(iosWeb||resolveSave()==='app')))dbAdd({blob,type:'video',name,thumb,created:Date.now()});
   const dur=Math.round((Date.now()-recStart)/1000);
-  if(S.autoSave)saveBlob(blob,name,`Video ${fmtDur(dur)} ready`);else toast(`Video ${fmtDur(dur)} ready`,'Save',()=>saveBlob(blob,name));
+  if(S.autoSave)saveBlob(blob,name,`Video ${fmtDur(dur)} ready`);else if(iosWeb)toast(`Video ${fmtDur(dur)} added to Gallery`);else toast(`Video ${fmtDur(dur)} ready`,'Save',()=>saveBlob(blob,name));
 }
 const fmtDur=s=>`${pad(Math.floor(s/60))}:${pad(s%60)}`;
 function recUI(){
@@ -1124,10 +1136,11 @@ async function nativeSave(blob,name,share){
     for(let o=0;o<blob.size;o+=CH){AB.chunk(id,await b2b64(blob.slice(o,o+CH)))}
     return AB.end(id,!!share)}catch(e){return false}
 }
-function resolveSave(){if(S.saveTo!=='auto')return S.saveTo;return isIOS?'share':'download'}
+function resolveSave(){if(S.saveTo!=='auto')return S.saveTo;return isIOS?'app':'download'}
 function saveBlob(blob,name,pre){
   if(AB){nativeSave(blob,name,false).then(ok=>toast(ok?(pre?pre+' · ':'')+`Saved to ${GAL} ✓`:'Not saved — allow access in Settings › Permissions'));return}
   const m=resolveSave();
+  if(m==='app'){const sh=()=>shareBlob(blob,name);toast((pre?pre+' · ':'')+'Saved in the app ✓',isIOS?'To Photos':null,isIOS?sh:null,5000);return}
   if(m==='share'&&navigator.share&&window.File){
     const file=new File([blob],name,{type:blob.type,lastModified:Date.now()});
     if(!navigator.canShare||navigator.canShare({files:[file]})){
@@ -1186,7 +1199,7 @@ async function saveMany(its){
   if(!its.length)return;
   if(AB){toast('Saving…');let n=0;for(const it of its){if(await nativeSave(it.blob,it.name,false))n++}toast(`${n} saved to ${GAL} ✓`);return}
   const files=its.map(it=>new File([it.blob],it.name,{type:it.blob.type}));
-  if(resolveSave()==='share'&&navigator.share&&navigator.canShare&&navigator.canShare({files})){navigator.share({files}).then(()=>toast('Saved ✓')).catch(()=>{})}
+  if((resolveSave()==='share'||iosWeb)&&navigator.share&&navigator.canShare&&navigator.canShare({files})){navigator.share({files}).then(()=>toast('Saved ✓')).catch(()=>{})}
   else{its.forEach((it,i)=>setTimeout(()=>download(it.blob,it.name),i*400));toast(`Saving ${its.length} files…`)}
 }
 async function shareMany(its){
@@ -1302,7 +1315,7 @@ const IC={ // iOS-style coloured square icons
 const icon=k=>`<span class="sic" style="background:${IC[k][0]}"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k][1]}</svg></span>`;
 const CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
 const standalone=!!(window.navigator.standalone||matchMedia('(display-mode: standalone)').matches);
-const SAVE_HINT=()=>AB&&AB.isIOSApp?'Photos and videos are saved straight into your Photos app.':AB?'Photos go to Gallery › Pictures › Timestamp Camera. Videos go to Movies › Timestamp Camera.':isIOS?'iPhone doesn’t let websites save silently. After each shot a sheet opens: tap “Save Image”. Or open Gallery, select many and tap Save to add them all at once.':isAndroid?'Photos are saved to your phone straight away.':'Photos are saved to your Downloads folder.';
+const SAVE_HINT=()=>AB&&AB.isIOSApp?'Photos and videos are saved straight into your Photos app.':AB?'Photos go to Gallery › Pictures › Timestamp Camera. Videos go to Movies › Timestamp Camera.':isIOS?'Photos stay in the app Gallery. When you are ready, open Gallery, select the ones you want and tap Save. Choose “Save Image” to put them in Photos.':isAndroid?'Photos are saved to your phone straight away.':'Photos are saved to your Downloads folder.';
 
 // [key, type, title, options|description, description]
 const PAGES={
@@ -1321,6 +1334,11 @@ const PAGES={
    ['sound','toggle','Shutter sound'],
    ['vibrate','toggle','Vibrate on capture'],
    ['fullscreen','toggle','Full screen','Hide the status bar for a bigger view.','web'],
+  ]],
+  ['Fit to my screen',[
+   ['fitAuto','toggle','Fit automatically','Fills any gap at the top or bottom by itself.'],
+   ['fitTop','step','Extra stretch at the top','Only if a gap is still left, press + until it is gone.',{}],
+   ['fitBottom','step','Extra stretch at the bottom','Only if a black gap is still left, press + until it is gone.',{}],
   ]],
  ]},
  stamp:{title:'Timestamp',icon:'clock',sub:'Style, time, address, weather',groups:[
@@ -1376,7 +1394,7 @@ const PAGES={
  saving:{title:'Saving',icon:'save',sub:'Auto save and where photos go',groups:[
   ['',[
    ['autoSave','toggle','Auto save','Every photo and video is saved by itself right after you take it.'],
-   ['saveTo','chips','Save method',[['auto','Automatic'],['share','Share menu'],['download','Downloads']],SAVE_HINT,'web'],
+   ['saveTo','chips','Save method',[['auto','Automatic'],['app','Keep in app'],['share','Ask each time'],['download','Downloads']],SAVE_HINT,'web'],
    ['keepGallery','toggle','Keep a copy in the app','See your shots again by tapping the small picture next to the shutter.'],
    ['prefix','text','File name start','Files are named like IMG_20261211_191200.jpg'],
   ]],
@@ -1410,6 +1428,7 @@ function rowsHTML(items){
     const lbl=`<div class="lbl"><b>${l}</b>${desc?`<small>${desc}</small>`:''}</div>`;
     if(t==='toggle')h+=`<div class="row" data-tg="${k}">${lbl}<div class="sw${S[k]?' on':''}"></div></div>`;
     else if(t==='chips'||t==='chipsT')h+=`<div class="row col">${lbl}<div class="chips" data-ck="${k}">${opts.map(([v,lb])=>`<button data-v="${v}" class="${String(S[k])===String(v)?'on':''}">${lb}</button>`).join('')}</div></div>`;
+    else if(t==='step'){const c=b||{};h+=`<div class="row col">${lbl}<div class="stp" data-sk="${k}"><button data-d="-1" aria-label="less">−</button><span>${S[k]||0} px</span><button data-d="1" aria-label="more">+</button></div></div>`}
     else if(t==='colors')h+=`<div class="row col">${lbl}<div class="colors" data-cc="${k}">${COLORS.map(c=>`<button data-c="${c}" class="${S[k]===c?'on':''}" style="background:${c}"></button>`).join('')}</div></div>`;
     else if(t==='text')h+=`<div class="row col">${lbl}<input type="text" data-tx="${k}" value="${esc(S[k])}" maxlength="40" placeholder="Optional"></div>`;
   }
@@ -1432,7 +1451,7 @@ function specialHTML(key){
    <div class="row"><span class="sic" style="background:#0a84ff">${IC.cam[1].replace(/^/,'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">')}</svg></span><div class="lbl"><b>Camera</b><small>To take photos and videos</small></div><button class="perm" data-p="camera">Check</button></div>
    <div class="row"><span class="sic" style="background:#ff9f0a"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></span><div class="lbl"><b>Microphone</b><small>For sound in videos</small></div><button class="perm" data-p="microphone">Check</button></div>
    <div class="row"><span class="sic" style="background:#30d158"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 21s6.5-5.7 6.5-11a6.5 6.5 0 0 0-13 0c0 5.3 6.5 11 6.5 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span><div class="lbl"><b>Location</b><small>For the address, GPS and weather</small></div><button class="perm" data-p="geolocation">Check</button></div>
-  </div><p class="hint">If something says “Blocked”, open your phone’s Settings › Apps › Timestamp Camera › Permissions and allow it.</p>`;
+  </div><p class="hint">If something says “Blocked”, open your phone’s Settings › Apps › Timestamp Camera › Permissions and allow it.</p>${isIOS&&!AB?'<p class="hint">On iPhone, a website may ask again each time it opens. To stop that in Safari: tap <b>aA</b> in the address bar › Website Settings › set Camera, Microphone and Location to <b>Allow</b>.</p>':''}`;
   case '__storage':return `<div class="card">
    <button class="row" id="sOpenG"><div class="lbl"><b>Photos in the app</b><small id="stInfo">Counting…</small></div>${CHEV}</button>
   </div><div class="card" style="margin-top:22px">
@@ -1511,6 +1530,7 @@ function settingsClick(root){
   root.addEventListener('click',async e=>{
     const go=e.target.closest('[data-go]');if(go){openSub(go.dataset.go);return}
     const tg=e.target.closest('[data-tg]');if(tg){set(tg.dataset.tg,!S[tg.dataset.tg]);tg.querySelector('.sw').classList.toggle('on',!!S[tg.dataset.tg]);if(subKey==='stamp')drawStampPreview();return}
+    const sb=e.target.closest('.stp [data-d]');if(sb){const k=sb.parentElement.dataset.sk;const v=clamp((S[k]||0)+(+sb.dataset.d)*10,0,200);set(k,v);sb.parentElement.querySelector('span').textContent=v+' px';layout();return}
     const ch=e.target.closest('[data-ck] [data-v]');if(ch){const k=ch.parentElement.dataset.ck;set(k,ch.dataset.v);ch.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===ch));if(subKey==='stamp')drawStampPreview();return}
     const cc=e.target.closest('[data-cc] [data-c]');if(cc){set('accent',cc.dataset.c);cc.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===cc));drawStampPreview();return}
     const p=e.target.closest('[data-p]');if(p){await askPerm(p.dataset.p);permCheck();return}
@@ -1558,6 +1578,7 @@ function buildInstall(){
   $('#suInstNow').classList.toggle('hidden',!deferredInstall);
 }
 function showSetup(){
+  if(isIOS&&!AB){const h=$('#suIosHint');if(h)h.innerHTML='iPhone note: websites may ask again each time. In Safari tap <b>aA</b> › Website Settings and choose <b>Allow</b> to stop it.'}
   const el=$('#setup');el.classList.remove('hidden');
   $('#suLegal').innerHTML=DISCLAIMER;
   goStep(0);
@@ -1654,8 +1675,7 @@ $('#bNewTab').onclick=()=>{try{window.open(location.href,'_blank')}catch(e){}};
 $('#bSnap').onclick=snapDuringRec;
 document.addEventListener('keydown',e=>{if((e.code==='Space'||e.code==='Enter'||e.key==='AudioVolumeUp')&&!e.target.closest('input')){e.preventDefault();onShutter()}});
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){if(!recording){stopSecond();stopStream(stream);stream=null;track=null;updInd()}}
-  else if(!track||track.readyState!=='live'){startCamera()}
+  if(!document.hidden&&(!track||track.readyState!=='live')&&$('#exited').classList.contains('hidden')){startCamera()}
 });
 window.addEventListener('pagehide',()=>{if(recording)stopRec()});
 
