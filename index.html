@@ -305,6 +305,16 @@ button:active{transform:scale(.88)}
 .gbar svg{width:22px;height:22px}
 #gallery .pbody{padding-bottom:calc(var(--sab) + 100px)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* full-screen camera: preview fills the whole screen, controls float on top */
+#app.full #bgv{display:none}
+#app.full>#stage{position:absolute!important;inset:0;padding:0;z-index:0!important}
+#app.full #vf{border-radius:0;box-shadow:none}
+#app.full>.topbar:not(#bgv){position:absolute!important;top:0;left:0;right:0;z-index:8!important;background:linear-gradient(rgba(0,0,0,.4),transparent)}
+#app.full>.dock:not(#bgv){position:absolute!important;bottom:0;left:0;right:0;z-index:8!important;background:linear-gradient(transparent,rgba(0,0,0,.5) 35%)}
+#app.full .infobar{bottom:calc(var(--insb,150px) + 8px)}
+#app.full .infobar.top{top:calc(var(--inst,60px) + 6px);bottom:auto}
+#app.full #ind{top:calc(var(--inst,60px) + 6px)}
 </style>
 </head>
 <body>
@@ -718,7 +728,11 @@ function updInd(){
 /* ---------- layout ---------- */
 function aspectRatio(){const st=$('#stage');return {'3:4':3/4,'9:16':9/16,'1:1':1,'full':st.clientWidth/Math.max(1,st.clientHeight)}[S.aspect]||.75}
 function layout(){
+  const app=$('#app');app.classList.toggle('full',S.aspect==='full');
   const st=$('#stage'),W=st.clientWidth,H=st.clientHeight;if(!W||!H)return;
+  if(S.aspect==='full'){const tb=$('.topbar').getBoundingClientRect(),dk=$('.dock').getBoundingClientRect();
+    const t=Math.max(0,tb.bottom),b=Math.max(0,H-dk.top);insT=t/H;insB=b/H;
+    app.style.setProperty('--inst',t+'px');app.style.setProperty('--insb',b+'px')}else{insT=insB=0}
   const r=aspectRatio();let w=W,h=W/r;if(h>H){h=H;w=H*r}
   vf.style.width=Math.round(w)+'px';vf.style.height=Math.round(h)+'px';
   const dpr=Math.min(window.devicePixelRatio||1,2);
@@ -808,9 +822,11 @@ function place(W,H,bw,bh,p){const r=S.pos[1]==='r',t=S.pos[0]==='t';return {x:r?
 function shadow(ctx,u,on=true){ctx.shadowColor=on?'rgba(0,0,0,.6)':'transparent';ctx.shadowBlur=on?u*.9:0;ctx.shadowOffsetY=on?u*.15:0;ctx.shadowOffsetX=0}
 function rrect(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 
-function drawStamp(ctx,W,H,D){
-  const u=Math.min(W,H)/100*({s:.8,m:1,l:1.22}[S.tsize]||1);
+let insT=0,insB=0;
+function drawStamp(ctx,W,H,D,inset){
   ctx.save();ctx.textBaseline='alphabetic';ctx.textAlign='left';
+  if(inset&&S.aspect==='full'&&(insT||insB)){const t=insT*H,h=H*(1-insT-insB);ctx.translate(0,t);H=h}
+  const u=Math.min(W,H)/100*({s:.8,m:1,l:1.22}[S.tsize]||1);
   ({classic:tClassic,minimal:tRetro,card:tCard,report:tReport}[S.template]||tClassic)(ctx,W,H,D,u);
   ctx.restore();
 }
@@ -893,7 +909,7 @@ function tReport(ctx,W,H,D,u){
 /* preview overlay */
 function drawPreview(){
   const ctx=ov.getContext('2d');ctx.clearRect(0,0,ov.width,ov.height);
-  if(ov.width)drawStamp(ctx,ov.width,ov.height,stampData(new Date()));
+  if(ov.width)drawStamp(ctx,ov.width,ov.height,stampData(new Date()),true);
 }
 setInterval(()=>{if(!document.hidden)drawPreview()},1000);
 
@@ -922,7 +938,7 @@ function outSize(s,maxLong){
 }
 function renderPhoto(d,main,second){
   const {W,H}=outSize(main);const c=document.createElement('canvas');c.width=W;c.height=H;const ctx=c.getContext('2d');
-  drawScene(ctx,W,H,main,second);drawStamp(ctx,W,H,stampData(d));return c;
+  drawScene(ctx,W,H,main,second);drawStamp(ctx,W,H,stampData(d),true);return c;
 }
 function snapSrc(s){const c=document.createElement('canvas');c.width=s.w;c.height=s.h;c.getContext('2d').drawImage(s.el,0,0);return Object.assign({},s,{el:c})}
 
@@ -1035,7 +1051,7 @@ async function startRec(){
   const main=srcOf(v1,true);const {W,H}=outSize(main,S.vquality==='1080'?1920:1280);
   recCanvas=document.createElement('canvas');recCanvas.width=W;recCanvas.height=H;const rctx=recCanvas.getContext('2d');
   recOv=document.createElement('canvas');recOv.width=W;recOv.height=H;
-  const drawOv=()=>{const o=recOv.getContext('2d');o.clearRect(0,0,W,H);drawStamp(o,W,H,stampData(new Date()))};drawOv();recOvT=setInterval(drawOv,1000);
+  const drawOv=()=>{const o=recOv.getContext('2d');o.clearRect(0,0,W,H);drawStamp(o,W,H,stampData(new Date()),true)};drawOv();recOvT=setInterval(drawOv,1000);
   let out;const at=audioStream?audioStream.getAudioTracks():[];
   if(recCanvas.captureStream){out=new MediaStream([...recCanvas.captureStream(30).getVideoTracks(),...at])}
   else{out=new MediaStream([track,...at]);toast('This browser can’t burn the timestamp into video')}
@@ -1258,7 +1274,8 @@ const IC={ // iOS-style coloured square icons
 };
 const icon=k=>`<span class="sic" style="background:${IC[k][0]}"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k][1]}</svg></span>`;
 const CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
-const SAVE_HINT=()=>AB&&AB.isIOSApp?'Photos and videos are saved straight into your Photos app.':AB?'Photos go to Gallery › Pictures › Timestamp Camera. Videos go to Movies › Timestamp Camera.':isIOS?'After each shot, tap “Save Image” to keep it in your Photos.':isAndroid?'Photos are saved to your phone straight away.':'Photos are saved to your Downloads folder.';
+const standalone=!!(window.navigator.standalone||matchMedia('(display-mode: standalone)').matches);
+const SAVE_HINT=()=>AB&&AB.isIOSApp?'Photos and videos are saved straight into your Photos app.':AB?'Photos go to Gallery › Pictures › Timestamp Camera. Videos go to Movies › Timestamp Camera.':isIOS?'iPhone doesn’t let websites save silently. After each shot a sheet opens: tap “Save Image”. Or open Gallery, select many and tap Save to add them all at once.':isAndroid?'Photos are saved to your phone straight away.':'Photos are saved to your Downloads folder.';
 
 // [key, type, title, options|description, description]
 const PAGES={
@@ -1624,6 +1641,8 @@ async function boot(){
   applyAll(false);setMode('photo');initThumb();requestAnimationFrame(moveModeInd);
   if(document.fonts&&document.fonts.load){Promise.all([document.fonts.load('500 40px Oswald'),document.fonts.load('400 20px Oswald'),document.fonts.load('700 20px "Share Tech Mono"'),document.fonts.load('600 20px Inter')]).then(drawPreview).catch(()=>{})}
   if(!S.setupDone){if(AB&&AB.needsStorage&&AB.needsStorage()){const r=$('#suStoreRow');r.classList.remove('hidden');if(AB.isIOSApp){r.querySelector('b').textContent='Photos';r.querySelector('small').textContent='To save your shots to the Photos app'}}showSetup();return}
+  setTimeout(layout,400);setTimeout(layout,1500);
+  if(isIOS&&!standalone&&!AB&&!S.homeTip){S.homeTip=true;save();setTimeout(()=>toast('For full screen: tap Share, then Add to Home Screen',null,null,7000),2500)}
   const ok=await startCamera();
   startGeo();
   if(!ok&&isIOS&&!inFrame){/* iOS sometimes needs a tap */}
