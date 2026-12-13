@@ -1,4 +1,4 @@
-Timestamp Camera 3.2 - web app (by Hafiz Izzudin)
+Timestamp Camera 4.0 - web app (by Hafiz Izzudin)
 
 Host these files together on any HTTPS website (Netlify, GitHub Pages, Cloudflare Pages, your own server).
 The camera only works over https. Google Sites cannot host it (it blocks the camera inside its frame) -

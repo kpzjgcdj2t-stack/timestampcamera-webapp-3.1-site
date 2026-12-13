@@ -315,6 +315,13 @@ button:active{transform:scale(.88)}
 #app.full .infobar{bottom:calc(var(--insb,150px) + 8px)}
 #app.full .infobar.top{top:calc(var(--inst,60px) + 6px);bottom:auto}
 #app.full #ind{top:calc(var(--inst,60px) + 6px)}
+
+#exited{position:fixed;inset:0;z-index:200;background:#000;display:flex;align-items:center;justify-content:center;padding:30px;text-align:center}
+#exited.hidden{display:none}
+.exbox{max-width:320px}.exic{width:84px;height:84px;margin:0 auto 20px;border-radius:50%;background:rgba(255,255,255,.1);display:grid;place-items:center}
+.exic svg{width:40px;height:40px}.exbox h2{margin:0 0 8px;font-size:24px}.exbox p{margin:0 0 26px;color:rgba(255,255,255,.65);font-size:15px;line-height:1.45}
+#exOpen{background:#0a84ff;color:#fff;font-weight:600;font-size:16px;border-radius:14px;padding:14px 26px}
+.exitrow{margin:22px 0 0}.exitrow .row{color:var(--redc);justify-content:center;font-weight:600}
 </style>
 </head>
 <body>
@@ -465,9 +472,19 @@ button:active{transform:scale(.88)}
     </div></div>
     <button class="pbtn" id="suStart">Start Camera</button>
   </section>
-  <div id="suDots"><i></i><i></i><i></i><i></i></div>
+  <section class="step" id="suInstall">
+    <div class="bigicon"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7m-3-3l3 3 3-3"/></svg></div>
+    <h1>Add to Home Screen</h1>
+    <p class="lead" id="insLead">Do this once, so the camera opens full screen like a real app.</p>
+    <div class="grow"><div class="feat3" id="insList"></div></div>
+    <button class="pbtn hidden" id="suInstNow">Install now</button>
+    <button class="pbtn" id="suInstDone">Done</button>
+    <button class="tbtn" id="suInstSkip">Not now</button>
+  </section>
+  <div id="suDots"><i></i><i></i><i></i><i></i><i></i></div>
 </div>
 
+<div id="exited" class="hidden"><div class="exbox"><div class="exic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></div><h2>Camera closed</h2><p id="exMsg">The camera and microphone are off.</p><button id="exOpen">Open camera again</button></div></div>
 <div id="toast"><span id="toastT"></span><button id="toastB" class="hidden"></button></div>
 <div id="flashfx"></div>
 
@@ -532,6 +549,16 @@ function hideToast(){$('#toast').classList.remove('show')}
 
 /* ---------- camera ---------- */
 const RES={hd:[1280,720],fhd:[1920,1080],uhd:[3840,2160]};
+function exitApp(){
+  try{if(recording)stopRec()}catch(e){}
+  try{stopStream(stream);stopStream(stream2);stream=stream2=null;v1.srcObject=null;v2.srcObject=null}catch(e){}
+  try{if(geoWatch!=null)navigator.geolocation.clearWatch(geoWatch);geoWatch=null}catch(e){}
+  try{if(AB&&AB.exit){AB.exit();return}}catch(e){}
+  $('#exMsg').textContent=isIOS?'The camera and microphone are off. To close the app, swipe up from the bottom of the screen.':'The camera and microphone are off. You can now close this app.';
+  $('#exited').classList.remove('hidden');
+  try{window.close()}catch(e){}
+}
+document.addEventListener('click',e=>{if(e.target.closest('#exOpen'))location.reload()});
 function stopStream(s){if(s)s.getTracks().forEach(t=>t.stop())}
 function waitReady(v,to=3000){return new Promise(res=>{if(v.videoWidth)return res(true);let done=false;const f=()=>{if(v.videoWidth&&!done){done=true;res(true)}};v.addEventListener('loadedmetadata',f);v.addEventListener('resize',f);v.addEventListener('playing',f);setTimeout(()=>{if(!done){done=true;res(!!v.videoWidth)}},to)})}
 
@@ -1258,7 +1285,7 @@ window.addEventListener('resize',moveModeInd);
 $('#modes').onclick=e=>{const b=e.target.closest('[data-m]');if(b)setMode(b.dataset.m)};
 
 /* ---------- settings (iOS-style, with sub-pages) ---------- */
-const APP_VER='3.1';
+const APP_VER='4.0';
 const DEV='Hafiz Izzudin';
 const IC={ // iOS-style coloured square icons
  cam:['#0a84ff','<path d="M4 7h3l2-2h6l2 2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>'],
@@ -1448,6 +1475,7 @@ function renderSettings(){
       if(k==='camera'&&curLens&&lenses.length>1)sub=`Using ${lensName(curLens)} · ${lenses.length} lenses`;
       return `<button class="row nav" data-go="${k}">${icon(p.icon)}<div class="lbl"><b>${p.title}</b>${sub?`<small>${sub}</small>`:''}</div>${CHEV}</button>`}).join('')+'</div>';
   }
+  h+=`<div class="card exitrow"><button class="row" id="sExit"><b>Exit camera</b></button></div>`;
   h+=`<p class="hint" style="text-align:center;margin-top:26px">Timestamp Camera ${APP_VER} · ${DEV}</p>`;
   $('#sbody').innerHTML=h;
 }
@@ -1490,6 +1518,7 @@ function settingsClick(root){
     if(e.target.closest('#lensAuto')){S.camBack='';S.camFront='';save();await startCamera();renderSub();toast('Main lenses chosen automatically');return}
     if(e.target.closest('#sOpenG')){closePage('sub');closePage('settings');openGallery();return}
     if(e.target.closest('#sClearG')){if(!confirmTap('sClearG','Tap again to delete everything'))return;await dbClear();initThumb();storageInfo();toast('All photos in the app deleted');return}
+    if(e.target.closest('#sExit')){exitApp();return}
     if(e.target.closest('#sReset')){if(!confirmTap('sReset','Tap again to reset'))return;S=Object.assign({},DEF,{tipSeen:true,setupDone:true,v3:true});save();renderSub();renderSettings();applyAll(true);toast('Settings reset');return}
   });
   root.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.tx;if(k){set(k,e.target.value.trim());if(subKey==='stamp')drawStampPreview()}});
@@ -1518,6 +1547,16 @@ async function storageInfo(){const a=await dbAll();let txt=`${a.length} photo${a
 
 /* ---------- one-time setup (welcome → disclaimer → permissions) ---------- */
 let setupStep=0;
+let deferredInstall=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;const b=$('#suInstNow');if(b)b.classList.remove('hidden')});
+const needInstall=()=>!AB&&!standalone&&!inFrame&&(isIOS||isAndroid)&&!S.installSeen;
+function finishSetup(){const el=$('#setup');el.classList.add('leaving');setTimeout(()=>el.classList.add('hidden'),450)}
+function buildInstall(){
+  const L=$('#insList');
+  if(isIOS)L.innerHTML='<div><i>1</i><span><b>Tap the Share button</b><small>The square with an arrow, at the bottom of Safari. Use Safari, not another browser.</small></span></div><div><i>2</i><span><b>Tap “Add to Home Screen”</b><small>Scroll down the list if you do not see it.</small></span></div><div><i>3</i><span><b>Tap “Add”</b><small>Then open Timestamp from your Home Screen.</small></span></div>';
+  else L.innerHTML='<div><i>1</i><span><b>Tap “Install now”</b><small>Or open the ⋮ menu in Chrome.</small></span></div><div><i>2</i><span><b>Choose “Install app”</b><small>It may say “Add to Home screen”.</small></span></div><div><i>3</i><span><b>Open Timestamp from your apps</b><small>It will open full screen.</small></span></div>';
+  $('#suInstNow').classList.toggle('hidden',!deferredInstall);
+}
 function showSetup(){
   const el=$('#setup');el.classList.remove('hidden');
   $('#suLegal').innerHTML=DISCLAIMER;
@@ -1528,6 +1567,7 @@ function goStep(n){
   document.querySelectorAll('#setup .step').forEach((s,i)=>{s.classList.toggle('on',i===n);s.classList.toggle('past',i<n)});
   document.querySelectorAll('#suDots i').forEach((d,i)=>d.classList.toggle('on',i===n));
   if(n===2)suPermState();
+  if(n===4)buildInstall();
 }
 async function suPermState(){
   const st={camera:!!(track&&track.readyState==='live'),microphone:micOK,geolocation:locState==='ok'};
@@ -1561,7 +1601,9 @@ $('#setup').addEventListener('click',async e=>{
   if(t.dataset.sp){await suAsk(t.dataset.sp);suAllState()}
   if(t.id==='suAll'){for(const k of ['camera','microphone','geolocation']){const b=document.querySelector(`#setup [data-sp="${k}"]`);if(!b.classList.contains('ok'))await suAsk(k)}suAllState()}
   if(t.id==='suNext3')goStep(3);
-  if(t.id==='suStart'){S.setupDone=true;save();const el=$('#setup');el.classList.add('leaving');setTimeout(()=>el.classList.add('hidden'),450);ensureAudio();await startCamera();startGeo();layout();moveModeInd()}
+  if(t.id==='suStart'){S.setupDone=true;save();if(needInstall())goStep(4);else finishSetup();ensureAudio();await startCamera();startGeo();layout();moveModeInd()}
+  if(t.id==='suInstDone'||t.id==='suInstSkip'){S.installSeen=true;save();finishSetup()}
+  if(t.id==='suInstNow'&&deferredInstall){try{deferredInstall.prompt();const r=await deferredInstall.userChoice;if(r&&r.outcome==='accepted'){S.installSeen=true;save();finishSetup()}}catch(e){}deferredInstall=null;$('#suInstNow').classList.add('hidden')}
 });
 function suAllState(){const all=[...document.querySelectorAll('#setup [data-sp]')].every(b=>b.classList.contains('ok'));$('#suAll').classList.toggle('hidden',all)}
 $('#suChk').addEventListener('change',e=>{$('#suAgree').disabled=!e.target.checked});
@@ -1642,7 +1684,7 @@ async function boot(){
   if(document.fonts&&document.fonts.load){Promise.all([document.fonts.load('500 40px Oswald'),document.fonts.load('400 20px Oswald'),document.fonts.load('700 20px "Share Tech Mono"'),document.fonts.load('600 20px Inter')]).then(drawPreview).catch(()=>{})}
   if(!S.setupDone){if(AB&&AB.needsStorage&&AB.needsStorage()){const r=$('#suStoreRow');r.classList.remove('hidden');if(AB.isIOSApp){r.querySelector('b').textContent='Photos';r.querySelector('small').textContent='To save your shots to the Photos app'}}showSetup();return}
   setTimeout(layout,400);setTimeout(layout,1500);
-  if(isIOS&&!standalone&&!AB&&!S.homeTip){S.homeTip=true;save();setTimeout(()=>toast('For full screen: tap Share, then Add to Home Screen',null,null,7000),2500)}
+  if(needInstall()){showSetup();goStep(4)}
   const ok=await startCamera();
   startGeo();
   if(!ok&&isIOS&&!inFrame){/* iOS sometimes needs a tap */}
